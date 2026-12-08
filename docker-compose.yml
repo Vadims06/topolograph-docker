@@ -1,5 +1,21 @@
 services:
 
+  graph-conversion:
+    # Runs once per start and finishes before any process that reads a graph; a graph it cannot convert does not stop it
+    container_name: graph-conversion
+    image: vadims06/topolograph:2.73.3
+    restart: "no"
+    command: ["python", "-c", "from graph_conversion import main; raise SystemExit(main())"]
+    environment:
+      MONGODB_DATABASE: $MONGODB_DATABASE
+      MONGODB_USERNAME: $MONGODB_USERNAME
+      MONGODB_PASSWORD: $MONGODB_PASSWORD
+      MONGODB_HOSTNAME: $MONGODB_HOSTNAME
+    depends_on:
+      - mongodb
+    networks:
+      - backend
+
   flask:
     container_name: flask
     image: vadims06/topolograph:2.73.3
@@ -26,7 +42,10 @@ services:
       TOPOLOGRAPH_WEB_API_AUTHORISED_NETWORKS: $TOPOLOGRAPH_WEB_API_AUTHORISED_NETWORKS
       SWAGGER_HOST: 'localhost:$TOPOLOGRAPH_PORT'
     depends_on:
-      - mongodb
+      mongodb:
+        condition: service_started
+      graph-conversion:
+        condition: service_completed_successfully
     networks:
       - frontend
       - backend
@@ -58,7 +77,10 @@ services:
       TOPOLOGRAPH_WEB_API_AUTHORISED_NETWORKS: $TOPOLOGRAPH_WEB_API_AUTHORISED_NETWORKS
       SWAGGER_HOST: 'localhost:$TOPOLOGRAPH_PORT'
     depends_on:
-      - mongodb
+      mongodb:
+        condition: service_started
+      graph-conversion:
+        condition: service_completed_successfully
     networks:
       - frontend
       - backend
