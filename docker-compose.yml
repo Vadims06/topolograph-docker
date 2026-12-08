@@ -1,5 +1,21 @@
 services:
 
+  graph-conversion:
+    # Runs once per start: brings the stored data to the form this version reads. The web services wait for it
+    container_name: graph-conversion
+    image: vadims06/topolograph:2.73.3
+    restart: "no"
+    command: ["python", "-c", "from upgrade import main; raise SystemExit(main())"]
+    environment:
+      PYTHONUNBUFFERED: "1"
+      MONGODB_USERNAME: $MONGODB_USERNAME
+      MONGODB_PASSWORD: $MONGODB_PASSWORD
+      MONGODB_HOSTNAME: $MONGODB_HOSTNAME
+    depends_on:
+      - mongodb
+    networks:
+      - backend
+
   flask:
     container_name: flask
     image: vadims06/topolograph:2.73.3
@@ -10,7 +26,6 @@ services:
       APP_ENV: "prod"
       APP_DEBUG: "False"
       APP_PORT: 5000
-      MONGODB_DATABASE: $MONGODB_DATABASE
       MONGODB_USERNAME: $MONGODB_USERNAME
       MONGODB_PASSWORD: $MONGODB_PASSWORD
       MONGODB_HOSTNAME: $MONGODB_HOSTNAME
@@ -26,7 +41,10 @@ services:
       TOPOLOGRAPH_WEB_API_AUTHORISED_NETWORKS: $TOPOLOGRAPH_WEB_API_AUTHORISED_NETWORKS
       SWAGGER_HOST: 'localhost:$TOPOLOGRAPH_PORT'
     depends_on:
-      - mongodb
+      mongodb:
+        condition: service_started
+      graph-conversion:
+        condition: service_completed_successfully
     networks:
       - frontend
       - backend
@@ -42,7 +60,6 @@ services:
       APP_ENV: "prod"
       APP_DEBUG: "False"
       APP_PORT: 5000
-      MONGODB_DATABASE: $MONGODB_DATABASE
       MONGODB_USERNAME: $MONGODB_USERNAME
       MONGODB_PASSWORD: $MONGODB_PASSWORD
       MONGODB_HOSTNAME: $MONGODB_HOSTNAME
@@ -58,7 +75,10 @@ services:
       TOPOLOGRAPH_WEB_API_AUTHORISED_NETWORKS: $TOPOLOGRAPH_WEB_API_AUTHORISED_NETWORKS
       SWAGGER_HOST: 'localhost:$TOPOLOGRAPH_PORT'
     depends_on:
-      - mongodb
+      mongodb:
+        condition: service_started
+      graph-conversion:
+        condition: service_completed_successfully
     networks:
       - frontend
       - backend
@@ -71,7 +91,6 @@ services:
     environment:
       MONGO_INITDB_ROOT_USERNAME: $MONGODB_USERNAME
       MONGO_INITDB_ROOT_PASSWORD: $MONGODB_PASSWORD
-      MONGO_INITDB_DATABASE: $MONGODB_DATABASE
       MONGODB_DATA_DIR: /data/db
       MONDODB_LOG_DIR: /dev/null
     volumes:
