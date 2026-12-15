@@ -25,13 +25,19 @@ The Topolograph site will be available after a few minutes.
 Open the URL `http://localhost:8080/` in a web-browser.
 
 ## Upgrading MongoDB
-Since December 2026 `docker-compose.yml` runs MongoDB 8.0. The Topolograph image is pinned to a tag in the same file, so `git pull` moves the image and MongoDB together. An install created with MongoDB 4.2 keeps its data
-in a format 8.0 cannot open: the `mongodb` container stops with `UPGRADE PROBLEM` and your data stays untouched.
-Move the data with a dump and a restore:
+Since December 2026 `docker-compose.yml` runs MongoDB 8.0 and pins the Topolograph image to a tag, so `git pull` moves the image and MongoDB together.
+
+An install created before that runs MongoDB 4.2 with the image tag `latest`. Topolograph 3 needs MongoDB 4.4 or later: once it is published as `latest`, such an install no longer starts after `docker-compose pull`. Upgrade MongoDB before that. To stay on Topolograph 2 for now, set `image: vadims06/topolograph:2.73.4` for the `flask`, `flask-socketio` and `flask-create-creds-from-env` services in your `docker-compose.yml`.
+
+First check the CPU:
 
 ```bash
-# 0. MongoDB 5.0 and later need a CPU with AVX; no output here means stay on 4.2
 grep -m1 -o avx /proc/cpuinfo
+```
+
+**Output `avx`: move to MongoDB 8.0.** MongoDB 8.0 cannot open data files written by 4.2: started on them, the `mongodb` container stops with `UPGRADE PROBLEM` and the data stays untouched. Move the data with a dump and a restore:
+
+```bash
 # 1. with the old docker-compose.yml (mongo:4.2), dump the Topolograph data
 docker-compose up -d mongodb
 docker-compose exec -T mongodb sh -c 'mongodump --archive --gzip -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --db "$MONGO_INITDB_DATABASE" --excludeCollection system.users --excludeCollection system.version' > topolograph-mongo42.archive.gz
@@ -49,6 +55,21 @@ docker-compose up -d
 ```
 
 To go back, check out the previous `docker-compose.yml`, remove the volume again and restore the same archive into MongoDB 4.2.
+
+**No output: move to MongoDB 4.4.** MongoDB 5.0 and later do not start on a CPU without AVX; MongoDB 4.4 does and opens the 4.2 data in place. Take a dump first (step 1 above) and keep it, then:
+
+```bash
+git pull
+cat > docker-compose.override.yml <<'YAML'
+services:
+  mongodb:
+    image: mongo:4.4
+YAML
+docker-compose pull
+docker-compose up -d
+```
+
+`docker-compose.override.yml` is not tracked by git, so later `git pull` runs keep MongoDB 4.4. To go back, delete the file and check out the previous `docker-compose.yml`. MongoDB 4.4 no longer gets security fixes: move the install to a CPU with AVX when you can.
 
 ## Watchers
 
