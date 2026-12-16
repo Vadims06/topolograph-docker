@@ -17,6 +17,10 @@ server {
     access_log /var/log/nginx/access.log;
     client_max_body_size 64M;
 
+    # API answers are JSON; text/event-stream is left out, compression would buffer the event stream
+    gzip on;
+    gzip_types application/json;
+
     # Route MCP requests to MCP server with token validation
     location ~ ^/mcp(/.*)?$ {
         auth_request /auth;
