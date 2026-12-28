@@ -15,7 +15,7 @@ server {
     server_name _;
     error_log  /var/log/nginx/error.log warn;
     access_log /var/log/nginx/access.log;
-    client_max_body_size 64M;
+    client_max_body_size 100M;
 
     # Route MCP requests to MCP server with token validation
     location ~ ^/mcp(/.*)?$ {
