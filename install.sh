@@ -302,6 +302,10 @@ start_topolograph() {
       cp env.example .env
       # A fresh database gets its own password instead of the published default.
       sed -i "s/^MONGODB_PASSWORD=.*/MONGODB_PASSWORD=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \\n')/" .env
+      for key in SECRET_KEY MFA_SECRET_KEYS ALERT_SECRET_KEYS; do
+        sed -i "s/^$key=.*/$key=$(head -c 32 /dev/urandom | base64 | tr '+/' '-_')/" .env
+      done
+      sed -i 's/^#COMPOSE_PROFILES=alerts/COMPOSE_PROFILES=alerts/' .env
       check_mark ".env created from env.example"
     fi
     $DOCKER_COMPOSE up -d

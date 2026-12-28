@@ -1,3 +1,22 @@
+# Optional settings of the web services and the alert sender; they come from .env, empty turns a function off
+x-settings: &settings
+  # Signs sessions; empty keeps a generated key in the database. Two-step sign-in needs both keys
+  SECRET_KEY: ${SECRET_KEY:-}
+  MFA_SECRET_KEYS: ${MFA_SECRET_KEYS:-}
+  # Seals the secrets of alert channels
+  ALERT_SECRET_KEYS: ${ALERT_SECRET_KEYS:-}
+  TOPOLOGRAPH_EXTERNAL_URL: ${TOPOLOGRAPH_EXTERNAL_URL:-}
+  # Mail server with SMTPS, for alerts by email and codes sent by email
+  MAIL_SMTP_HOST: ${MAIL_SMTP_HOST:-}
+  MAIL_SMTP_PORT: ${MAIL_SMTP_PORT:-465}
+  MAIL_SMTP_USER: ${MAIL_SMTP_USER:-}
+  MAIL_SMTP_PASSWORD: ${MAIL_SMTP_PASSWORD:-}
+  MAIL_FROM: ${MAIL_FROM:-}
+  # Sign-in through the organisation's OpenID Connect provider; needs TOPOLOGRAPH_EXTERNAL_URL
+  OIDC_ISSUER: ${OIDC_ISSUER:-}
+  OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+  OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+  OIDC_PROVIDER_NAME: ${OIDC_PROVIDER_NAME:-}
 services:
 
   graph-conversion:
@@ -35,6 +54,9 @@ services:
       TOPOLOGRAPH_WEB_API_PASSWORD: $TOPOLOGRAPH_WEB_API_PASSWORD
       TOPOLOGRAPH_WEB_API_AUTHORISED_NETWORKS: $TOPOLOGRAPH_WEB_API_AUTHORISED_NETWORKS
       SWAGGER_HOST: 'localhost:$TOPOLOGRAPH_PORT'
+      <<: *settings
+    volumes:
+      - activation:/home/flask/flask/instance/activation
     depends_on:
       mongodb:
         condition: service_started
@@ -63,6 +85,9 @@ services:
       TOPOLOGRAPH_WEB_API_PASSWORD: $TOPOLOGRAPH_WEB_API_PASSWORD
       TOPOLOGRAPH_WEB_API_AUTHORISED_NETWORKS: $TOPOLOGRAPH_WEB_API_AUTHORISED_NETWORKS
       SWAGGER_HOST: 'localhost:$TOPOLOGRAPH_PORT'
+      <<: *settings
+    volumes:
+      - activation:/home/flask/flask/instance/activation
     depends_on:
       mongodb:
         condition: service_started
@@ -70,6 +95,29 @@ services:
         condition: service_completed_successfully
     networks:
       - frontend
+      - backend
+
+  alert-sender:
+    # Delivers alert messages; COMPOSE_PROFILES=alerts in .env starts it
+    profiles: ["alerts"]
+    container_name: alert-sender
+    image: vadims06/topolograph:2.73.3
+    restart: unless-stopped
+    command: ["python", "-c", "from enterprise.alert_sender import main; raise SystemExit(main())"]
+    environment:
+      PYTHONUNBUFFERED: "1"
+      MONGODB_USERNAME: $MONGODB_USERNAME
+      MONGODB_PASSWORD: $MONGODB_PASSWORD
+      MONGODB_HOSTNAME: $MONGODB_HOSTNAME
+      <<: *settings
+    volumes:
+      - activation:/home/flask/flask/instance/activation
+    depends_on:
+      mongodb:
+        condition: service_started
+      graph-conversion:
+        condition: service_completed_successfully
+    networks:
       - backend
 
   mongodb:
@@ -111,7 +159,6 @@ services:
     restart: unless-stopped
     environment:
       TOPOLOGRAPH_PORT: ${TOPOLOGRAPH_PORT:-8080}
-      MCP_PORT: ${MCP_PORT:-8000}
     ports:
       - "${TOPOLOGRAPH_PORT:-8080}:${TOPOLOGRAPH_PORT:-8080}"
     volumes:
@@ -152,6 +199,9 @@ networks:
 
 volumes:
   mongodbdata:
+    driver: local
+  # Installation key and activation code: without it the server is a new installation and needs a new code
+  activation:
     driver: local
   nginxdata:
     driver: local
