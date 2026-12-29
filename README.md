@@ -27,7 +27,7 @@ Open the URL `http://localhost:8080/` in a web-browser.
 ## Upgrading MongoDB
 Since December 2026 `docker-compose.yml` runs MongoDB 8.0 and pins the Topolograph image to a tag, so `git pull` moves the image and MongoDB together.
 
-An install created before that runs MongoDB 4.2 with the image tag `latest`. Topolograph 3 needs MongoDB 4.4 or later: once it is published as `latest`, such an install no longer starts after `docker-compose pull`. Upgrade MongoDB before that. To stay on Topolograph 2 for now, set `image: vadims06/topolograph:2.73.4` for the `flask`, `flask-socketio` and `flask-create-creds-from-env` services in your `docker-compose.yml`.
+An install created before that runs MongoDB 4.2 with the image tag `latest`. Topolograph 3 needs MongoDB 8.0: once it is published as `latest`, such an install no longer starts after `docker-compose pull`. Upgrade MongoDB before that. To stay on Topolograph 2 for now, set `image: vadims06/topolograph:2.73.4` for the `flask`, `flask-socketio` and `flask-create-creds-from-env` services in your `docker-compose.yml`.
 
 First check the CPU:
 
@@ -56,7 +56,7 @@ docker-compose up -d
 
 To go back, check out the previous `docker-compose.yml`, remove the volume again and restore the same archive into MongoDB 4.2.
 
-**No output: move to MongoDB 4.4.** MongoDB 5.0 and later do not start on a CPU without AVX; MongoDB 4.4 does and opens the 4.2 data in place. Take a dump first (step 1 above) and keep it, then:
+**No output: stay on Topolograph 2 with MongoDB 4.4.** MongoDB 5.0 and later do not start on a CPU without AVX, so Topolograph 3 needs a host whose CPU has it. MongoDB 4.4 opens the 4.2 data in place. Take a dump first (step 1 above) and keep it, then:
 
 ```bash
 git pull
@@ -64,12 +64,18 @@ cat > docker-compose.override.yml <<'YAML'
 services:
   mongodb:
     image: mongo:4.4
+  flask:
+    image: vadims06/topolograph:2.73.4
+  flask-socketio:
+    image: vadims06/topolograph:2.73.4
+  flask-create-creds-from-env:
+    image: vadims06/topolograph:2.73.4
 YAML
 docker-compose pull
 docker-compose up -d
 ```
 
-`docker-compose.override.yml` is not tracked by git, so later `git pull` runs keep MongoDB 4.4. To go back, delete the file and check out the previous `docker-compose.yml`. MongoDB 4.4 no longer gets security fixes: move the install to a CPU with AVX when you can.
+`docker-compose.override.yml` is not tracked by git, so later `git pull` runs keep MongoDB 4.4 and Topolograph 2. To go back, delete the file and check out the previous `docker-compose.yml`. MongoDB 4.4 no longer gets security fixes: move the install to a host whose CPU has AVX when you can. Dump the data as in step 1 above, delete `docker-compose.override.yml`, then continue from step 2.
 
 ## Watchers
 
