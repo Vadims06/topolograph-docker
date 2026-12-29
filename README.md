@@ -110,6 +110,40 @@ TOPOLOGRAPH_PORT=8080 <-- whatever you want, and then open the URL http://localh
 * TOPOLOGRAPH_WEB_API_USERNAME_EMAIL, TOPOLOGRAPH_WEB_API_PASSWORD - credentials for API requests  
 * TOPOLOGRAPH_WEB_API_AUTHORISED_NETWORKS - whitelistening IP sources of API requests
 * MCP_PORT - MCP server port (default: 8000)  
+* TRUSTED_PROXIES - how many reverse proxies stand between the user and Topolograph (default: 1, the bundled nginx), see below
+
+## HTTPS in front of Topolograph
+The bundled nginx serves plain HTTP. For HTTPS, put your own proxy with a certificate in front of it and set `TRUSTED_PROXIES` in `.env`. Topolograph takes the user's address from the `X-Forwarded-For` header, and this number tells it which entry to trust:
+
+| Scheme | TRUSTED_PROXIES |
+|---|---|
+| user → bundled nginx → Topolograph | 1 (default) |
+| user → your HTTPS proxy → bundled nginx → Topolograph | 2 |
+
+* Too low: every user appears to come from your proxy, so `TOPOLOGRAPH_WEB_API_AUTHORISED_NETWORKS` and the sign-in limits treat all of them as one.
+* Too high: a user can send any address as their own.
+
+Your proxy has to add the user's address and say that the connection is HTTPS. With nginx:
+```
+server {
+    listen 443 ssl;
+    server_name topolograph.example.com;
+    ssl_certificate     /etc/nginx/certs/topolograph.crt;
+    ssl_certificate_key /etc/nginx/certs/topolograph.key;
+    client_max_body_size 100M;
+
+    location / {
+        proxy_pass http://192.0.2.10:8080; # the Topolograph host and TOPOLOGRAPH_PORT
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
+}
+```
+Let only your proxy reach `TOPOLOGRAPH_PORT` (a firewall rule). Then apply the change with `docker compose up -d --build`.
 
 ## Default credentials
 In order to create the user with password from `.env` file and add your networks in allow list (authorised networks) from `TOPOLOGRAPH_WEB_API_AUTHORISED_NETWORKS` variable - run this request  
