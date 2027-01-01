@@ -164,3 +164,8 @@ Hostname mapping can be updated from NetBox via the [Topolograph SDK](https://gi
 
 ## About
 You can find more info about Topolograph here: https://github.com/Vadims06/topolograph
+
+## Licensing
+The [MIT licence](LICENSE) covers the files of this repository: the Compose file, the install script, and the nginx and MongoDB settings.
+
+It does not cover the programs they download. Each Docker image, Topolograph and its watchers included, comes under its own licence, as do MongoDB and nginx.
