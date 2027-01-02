@@ -212,7 +212,8 @@ detect_watcher_number() {
   
   # Find directories matching pattern watcher<number>-bgpls-<protocol>
   # or watcher<number> (for backward compatibility)
-  local watcher_dirs=$(find "$watcher_dir" -maxdepth 1 -type d -name "watcher*-bgpls-${protocol}" 2>/dev/null | sort -V)
+  local watcher_dirs
+  watcher_dirs=$(find "$watcher_dir" -maxdepth 1 -type d -name "watcher*-bgpls-${protocol}" 2>/dev/null | sort -V)
   
   if [[ -z "$watcher_dirs" ]]; then
     # Try alternative pattern without bgpls
@@ -225,7 +226,8 @@ detect_watcher_number() {
   fi
   
   # Get the most recently created/modified watcher directory
-  local latest_watcher=$(echo "$watcher_dirs" | tail -1)
+  local latest_watcher
+  latest_watcher=$(echo "$watcher_dirs" | tail -1)
   
   # Extract watcher number from directory name
   # Pattern: watcher<number> or watcher<number>-bgpls-<protocol>
