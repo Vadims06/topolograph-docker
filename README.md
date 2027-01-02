@@ -1,4 +1,8 @@
 # topolograph-docker
+This repository runs a self-hosted Topolograph, the same product as https://topolograph.com. LSDB upload, the network graph, paths, failure what-if, MPLS TE CSPF, the BGP topology from BMP, the REST API, the SDK and MCP work right away. Watchers, event history, TE tunnels and SSO are available after the activation of the server.
+
+![Topolograph graph](https://raw.githubusercontent.com/Vadims06/topolograph/master/docs/static/ui/graph-overview.png)
+
 ## Quickstart
 Install Docker Desktop for Windows/Mac
 To get Topolograph Docker up and running run the following commands.
@@ -10,7 +14,7 @@ cp env.example .env
 docker-compose pull
 docker-compose up -d
 ```
-or run `install.sh` script to start Topolograph and Watchers
+or run `install.sh` script to install Docker if needed and start Topolograph
 ```bash
 sudo ./install.sh
 ```
@@ -23,6 +27,8 @@ sudo ./install.sh
 
 The Topolograph site will be available after a few minutes.
 Open the URL `http://localhost:8080/` in a web-browser.
+
+![Upload an LSDB](https://raw.githubusercontent.com/Vadims06/topolograph/master/docs/static/ui/upload-lsdb.png)
 
 ## Upgrading MongoDB
 Since December 2026 `docker-compose.yml` runs MongoDB 8.0 and pins the Topolograph image to a tag, so `git pull` moves the image and MongoDB together.
@@ -79,13 +85,9 @@ docker-compose up -d
 
 ## Watchers
 
-`install.sh` sets up the OSPF and IS-IS watchers (GRE or BGP-LS) as
-containerlab labs. The **BMP Watcher** for the BGP control plane runs beside
-your routers rather than in this compose stack, since routers dial in to it
-over BMP; choose it in `install.sh` for the setup steps, or see the
-[bmpwatcher README](https://github.com/Vadims06/bmpwatcher). To try the BGP
-view without any of this, open Topolograph — the generated BGP demo topology
-loads on first visit; walkthrough at `https://topolograph.com/how-to/bgp`.
+Watchers feed Topolograph with live events. A self-hosted Topolograph must be activated for them.
+
+On an activated server, a watcher is added from the Topolograph UI (Add → Watcher), which shows one install command for the watcher host. To try the BGP view without a watcher, open the demo graph: it carries BGP and EVPN data; walkthrough at https://topolograph.com/docs/rb-bgp.
 
 ## MCP Server Integration
 
@@ -96,6 +98,8 @@ This Docker setup includes an MCP (Model Context Protocol) server that enables A
 - Path calculation and backup path analysis
 - Graph status and connectivity monitoring
 - Node and edge queries
+
+Tools that read watcher events or event history need a graph from a watcher; the other tools work on uploaded graphs.
 
 The MCP server automatically connects to the Flask API and supports authentication via API tokens.
 
