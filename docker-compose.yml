@@ -22,7 +22,7 @@ services:
   graph-conversion:
     # Runs once per start: brings the stored data to the form this version reads. The web services wait for it
     container_name: graph-conversion
-    image: vadims06/topolograph:2.73.3
+    image: vadims06/topolograph:3.4.0
     restart: "no"
     command: ["python", "-c", "from upgrade import main; raise SystemExit(main())"]
     environment:
@@ -38,7 +38,7 @@ services:
 
   flask:
     container_name: flask
-    image: vadims06/topolograph:2.73.3
+    image: vadims06/topolograph:3.4.0
     restart: unless-stopped
     environment:
       # Reverse proxies in front of the app (nginx): only their X-Forwarded-For entry is trusted.
@@ -68,7 +68,7 @@ services:
 
   flask-socketio:
     container_name: flask-socketio
-    image: vadims06/topolograph:2.73.3
+    image: vadims06/topolograph:3.4.0
     restart: unless-stopped
     command: ["gunicorn", "--worker-class", "gevent", "-w", "1", "--bind", "0.0.0.0:5000", "--timeout", "90", "wsgi:app"]
     environment:
@@ -101,7 +101,7 @@ services:
     # Delivers alert messages; COMPOSE_PROFILES=alerts in .env starts it
     profiles: ["alerts"]
     container_name: alert-sender
-    image: vadims06/topolograph:2.73.3
+    image: vadims06/topolograph:3.4.0
     restart: unless-stopped
     command: ["python", "-c", "from enterprise.alert_sender import main; raise SystemExit(main())"]
     environment:
@@ -155,6 +155,8 @@ services:
     build:
       context: webserver
       dockerfile: Dockerfile
+    # Rebuilt at every start: the nginx settings of this folder are copied into the image
+    pull_policy: build
     container_name: webserver
     restart: unless-stopped
     environment:
@@ -173,7 +175,7 @@ services:
       - frontend
 
   flask-create-creds-from-env:
-    image: vadims06/topolograph:2.73.3
+    image: vadims06/topolograph:3.4.0
     environment:
       TOPOLOGRAPH_PORT: 5000
       TOPOLOGRAPH_HOST: flask
