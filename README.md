@@ -1,20 +1,24 @@
 # topolograph-docker
 ## Quickstart
-Install Docker Desktop for Windows/Mac
-To get Topolograph Docker up and running run the following commands.
+Install Docker with Docker Compose v2 (on Windows and macOS: Docker Desktop).
+
+The Topolograph image comes under the [Topolograph Suite licence](https://topolograph.com/legal); read it before you install.
 
 ```bash
 git clone https://github.com/Vadims06/topolograph-docker.git
 cd topolograph-docker
 cp env.example .env
-docker-compose pull
-docker-compose up -d
+docker compose pull
 ```
-or run `install.sh` script to start Topolograph and Watchers
+
+The image is signed: [check the signature](#check-the-signature), then start it:
+
 ```bash
-sudo ./install.sh
+docker compose up -d
 ```
-or
+
+Or run the `install.sh` script. It also creates the keys of the server and shows how to add a watcher:
+
 ```bash
 curl -O https://raw.githubusercontent.com/Vadims06/topolograph-docker/master/install.sh
 chmod +x install.sh
@@ -27,7 +31,7 @@ Open the URL `http://localhost:8080/` in a web-browser.
 ## Upgrading MongoDB
 Since December 2026 `docker-compose.yml` runs MongoDB 8.0 and pins the Topolograph image to a tag, so `git pull` moves the image and MongoDB together.
 
-An install created before that runs MongoDB 4.2 with the image tag `latest`. Topolograph 3 needs MongoDB 8.0: once it is published as `latest`, such an install no longer starts after `docker-compose pull`. Upgrade MongoDB before that. To stay on Topolograph 2 for now, set `image: vadims06/topolograph:2.73.4` for the `flask`, `flask-socketio` and `flask-create-creds-from-env` services in your `docker-compose.yml`.
+An install created before that runs MongoDB 4.2 with the image tag `latest`. Topolograph 3 needs MongoDB 8.0: once it is published as `latest`, such an install no longer starts after `docker compose pull`. Upgrade MongoDB before that. To stay on Topolograph 2 for now, keep the files of that version: `git checkout d285f22` instead of `git pull`.
 
 First check the CPU:
 
@@ -39,27 +43,28 @@ grep -m1 -o avx /proc/cpuinfo
 
 ```bash
 # 1. with the old docker-compose.yml (mongo:4.2), dump the Topolograph data
-docker-compose up -d mongodb
-docker-compose exec -T mongodb sh -c 'mongodump --archive --gzip -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --db "$MONGO_INITDB_DATABASE" --excludeCollection system.users --excludeCollection system.version' > topolograph-mongo42.archive.gz
+docker compose up -d mongodb
+docker compose exec -T mongodb sh -c 'mongodump --archive --gzip -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --db "$MONGO_INITDB_DATABASE" --excludeCollection system.users --excludeCollection system.version' > topolograph-mongo42.archive.gz
 ls -lh topolograph-mongo42.archive.gz   # must not be empty; keep it until step 4 succeeds
 # 2. remove the old data volume
-docker-compose down
+docker compose down
 docker volume ls | grep mongodbdata
 docker volume rm <the volume listed above>
 # 3. take the new docker-compose.yml and start MongoDB 8.0 with an empty volume
 git pull
-docker-compose up -d mongodb
+docker compose up -d mongodb
 # 4. restore, then start everything
-docker-compose exec -T mongodb sh -c 'mongorestore --archive --gzip -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin' < topolograph-mongo42.archive.gz
-docker-compose up -d
+docker compose exec -T mongodb sh -c 'mongorestore --archive --gzip -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin' < topolograph-mongo42.archive.gz
+docker compose up -d
 ```
 
 To go back, check out the previous `docker-compose.yml`, remove the volume again and restore the same archive into MongoDB 4.2.
 
-**No output: stay on Topolograph 2 with MongoDB 4.4.** MongoDB 5.0 and later do not start on a CPU without AVX, so Topolograph 3 needs a host whose CPU has it. MongoDB 4.4 opens the 4.2 data in place. Take a dump first (step 1 above) and keep it, then:
+**No output: stay on Topolograph 2 with MongoDB 4.4.** MongoDB 5.0 and later do not start on a CPU without AVX, so Topolograph 3 needs a host whose CPU has it. MongoDB 4.4 opens the 4.2 data in place. Take a dump first (step 1 above) and keep it, then take the last files for Topolograph 2, not `git pull`:
 
 ```bash
-git pull
+git fetch
+git checkout d285f22
 cat > docker-compose.override.yml <<'YAML'
 services:
   mongodb:
@@ -71,21 +76,36 @@ services:
   flask-create-creds-from-env:
     image: vadims06/topolograph:2.73.4
 YAML
-docker-compose pull
-docker-compose up -d
+docker compose pull
+docker compose up -d --build
 ```
 
-`docker-compose.override.yml` is not tracked by git, so later `git pull` runs keep MongoDB 4.4 and Topolograph 2. To go back, delete the file and check out the previous `docker-compose.yml`. MongoDB 4.4 no longer gets security fixes: move the install to a host whose CPU has AVX when you can. Dump the data as in step 1 above, delete `docker-compose.override.yml`, then continue from step 2.
+MongoDB 4.4 no longer gets security fixes: move the install to a host whose CPU has AVX when you can. Dump the data as in step 1 above, delete `docker-compose.override.yml`, run `git checkout master` and continue from step 2.
 
 ## Watchers
 
-`install.sh` sets up the OSPF and IS-IS watchers (GRE or BGP-LS) as
-containerlab labs. The **BMP Watcher** for the BGP control plane runs beside
-your routers rather than in this compose stack, since routers dial in to it
-over BMP; choose it in `install.sh` for the setup steps, or see the
-[bmpwatcher README](https://github.com/Vadims06/bmpwatcher). To try the BGP
-view without any of this, open Topolograph — the generated BGP demo topology
-loads on first visit; walkthrough at `https://topolograph.com/how-to/bgp`.
+Watchers listen to the routing protocols of a live network and send the changes to Topolograph. They run on a Linux host next to your routers, not in this compose stack.
+
+1. Activate the server under **Settings → Activation**, see [the guide](https://docs.topolograph.com/getting-started/activation/). A BMP watcher in the mode **Topology only** needs no activation.
+2. Open **Monitoring**, press **+ Add watcher** and run the command the page shows on the watcher host.
+
+To try the BGP view without a watcher, open Topolograph: the generated BGP demo topology loads on the first visit. Walkthrough: `https://topolograph.com/how-to/bgp`.
+
+## Check the signature
+Every `vadims06/topolograph` image from version 3.4.0 on is signed. The signature shows that Topolograph published this image and that nobody changed it since. The MCP server, MongoDB and nginx images do not carry this signature.
+
+The check needs [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3. Run it in the folder with `docker-compose.yml` and `.env`; `install.sh` puts them into `topolograph/`.
+
+```bash
+curl -fsSO https://topolograph.com/static/topolograph-images.pub
+openssl pkey -pubin -in topolograph-images.pub -outform DER | sha256sum
+# 2e3299887681aeab8767ba6b230f4f9dadd3ee3ac45a5b44abde5304ff7f47ff
+
+cosign verify --key topolograph-images.pub -a name=topolograph -a version=3.4.0 \
+  "$(docker compose config --images | grep -m1 vadims06/topolograph:)"
+```
+
+Exit code 0 means the signature is valid. Keep `-a name` and `-a version`: without them the signature of another version passes too. With any other exit code do not start the image.
 
 ## MCP Server Integration
 
@@ -168,4 +188,4 @@ You can find more info about Topolograph here: https://github.com/Vadims06/topol
 ## Licensing
 The [MIT licence](LICENSE) covers the files of this repository: the Compose file, the install script, and the nginx and MongoDB settings.
 
-It does not cover the programs they download. Each Docker image, Topolograph and its watchers included, comes under its own licence, as do MongoDB and nginx.
+It does not cover the programs they download. The Docker images of Topolograph and its watchers come under the [Topolograph Suite licence](https://topolograph.com/legal). MongoDB, nginx and the MCP server have licences of their own.

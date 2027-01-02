@@ -1,15 +1,50 @@
+# Optional settings of the web services and the alert sender; they come from .env, empty turns a function off
+x-settings: &settings
+  # Signs sessions; empty keeps a generated key in the database. Two-step sign-in needs both keys
+  SECRET_KEY: ${SECRET_KEY:-}
+  MFA_SECRET_KEYS: ${MFA_SECRET_KEYS:-}
+  # Seals the secrets of alert channels
+  ALERT_SECRET_KEYS: ${ALERT_SECRET_KEYS:-}
+  TOPOLOGRAPH_EXTERNAL_URL: ${TOPOLOGRAPH_EXTERNAL_URL:-}
+  # Mail server with SMTPS, for alerts by email and codes sent by email
+  MAIL_SMTP_HOST: ${MAIL_SMTP_HOST:-}
+  MAIL_SMTP_PORT: ${MAIL_SMTP_PORT:-465}
+  MAIL_SMTP_USER: ${MAIL_SMTP_USER:-}
+  MAIL_SMTP_PASSWORD: ${MAIL_SMTP_PASSWORD:-}
+  MAIL_FROM: ${MAIL_FROM:-}
+  # Sign-in through the organisation's OpenID Connect provider; needs TOPOLOGRAPH_EXTERNAL_URL
+  OIDC_ISSUER: ${OIDC_ISSUER:-}
+  OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+  OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+  OIDC_PROVIDER_NAME: ${OIDC_PROVIDER_NAME:-}
 services:
+
+  graph-conversion:
+    # Runs once per start: brings the stored data to the form this version reads. The web services wait for it
+    container_name: graph-conversion
+    image: vadims06/topolograph:3.4.0
+    restart: "no"
+    command: ["python", "-c", "from upgrade import main; raise SystemExit(main())"]
+    environment:
+      PYTHONUNBUFFERED: "1"
+      MONGODB_USERNAME: $MONGODB_USERNAME
+      MONGODB_PASSWORD: $MONGODB_PASSWORD
+      MONGODB_HOSTNAME: $MONGODB_HOSTNAME
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - backend
 
   flask:
     container_name: flask
-    image: vadims06/topolograph:2.73.3
+    image: vadims06/topolograph:3.4.0
     restart: unless-stopped
     environment:
       # Reverse proxies in front of the app (nginx): only their X-Forwarded-For entry is trusted.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-1}
       APP_DEBUG: "False"
       APP_PORT: 5000
-      MONGODB_DATABASE: $MONGODB_DATABASE
       MONGODB_USERNAME: $MONGODB_USERNAME
       MONGODB_PASSWORD: $MONGODB_PASSWORD
       MONGODB_HOSTNAME: $MONGODB_HOSTNAME
@@ -19,15 +54,21 @@ services:
       TOPOLOGRAPH_WEB_API_PASSWORD: $TOPOLOGRAPH_WEB_API_PASSWORD
       TOPOLOGRAPH_WEB_API_AUTHORISED_NETWORKS: $TOPOLOGRAPH_WEB_API_AUTHORISED_NETWORKS
       SWAGGER_HOST: 'localhost:$TOPOLOGRAPH_PORT'
+      <<: *settings
+    volumes:
+      - activation:/home/flask/flask/instance/activation
     depends_on:
-      - mongodb
+      mongodb:
+        condition: service_started
+      graph-conversion:
+        condition: service_completed_successfully
     networks:
       - frontend
       - backend
 
   flask-socketio:
     container_name: flask-socketio
-    image: vadims06/topolograph:2.73.3
+    image: vadims06/topolograph:3.4.0
     restart: unless-stopped
     command: ["gunicorn", "--worker-class", "gevent", "-w", "1", "--bind", "0.0.0.0:5000", "--timeout", "90", "wsgi:app"]
     environment:
@@ -35,7 +76,6 @@ services:
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-1}
       APP_DEBUG: "False"
       APP_PORT: 5000
-      MONGODB_DATABASE: $MONGODB_DATABASE
       MONGODB_USERNAME: $MONGODB_USERNAME
       MONGODB_PASSWORD: $MONGODB_PASSWORD
       MONGODB_HOSTNAME: $MONGODB_HOSTNAME
@@ -45,10 +85,39 @@ services:
       TOPOLOGRAPH_WEB_API_PASSWORD: $TOPOLOGRAPH_WEB_API_PASSWORD
       TOPOLOGRAPH_WEB_API_AUTHORISED_NETWORKS: $TOPOLOGRAPH_WEB_API_AUTHORISED_NETWORKS
       SWAGGER_HOST: 'localhost:$TOPOLOGRAPH_PORT'
+      <<: *settings
+    volumes:
+      - activation:/home/flask/flask/instance/activation
     depends_on:
-      - mongodb
+      mongodb:
+        condition: service_started
+      graph-conversion:
+        condition: service_completed_successfully
     networks:
       - frontend
+      - backend
+
+  alert-sender:
+    # Delivers alert messages; COMPOSE_PROFILES=alerts in .env starts it
+    profiles: ["alerts"]
+    container_name: alert-sender
+    image: vadims06/topolograph:3.4.0
+    restart: unless-stopped
+    command: ["python", "-c", "from enterprise.alert_sender import main; raise SystemExit(main())"]
+    environment:
+      PYTHONUNBUFFERED: "1"
+      MONGODB_USERNAME: $MONGODB_USERNAME
+      MONGODB_PASSWORD: $MONGODB_PASSWORD
+      MONGODB_HOSTNAME: $MONGODB_HOSTNAME
+      <<: *settings
+    volumes:
+      - activation:/home/flask/flask/instance/activation
+    depends_on:
+      mongodb:
+        condition: service_started
+      graph-conversion:
+        condition: service_completed_successfully
+    networks:
       - backend
 
   mongodb:
@@ -59,7 +128,12 @@ services:
     environment:
       MONGO_INITDB_ROOT_USERNAME: $MONGODB_USERNAME
       MONGO_INITDB_ROOT_PASSWORD: $MONGODB_PASSWORD
-      MONGO_INITDB_DATABASE: $MONGODB_DATABASE
+    healthcheck:
+      # By its network name: during the first start MongoDB answers on localhost before it is ready
+      test: ["CMD-SHELL", "mongosh --quiet --host mongodb --username \"$$MONGO_INITDB_ROOT_USERNAME\" --password \"$$MONGO_INITDB_ROOT_PASSWORD\" --eval 'db.adminCommand({ping: 1})'"]
+      interval: 10s
+      timeout: 10s
+      retries: 18
     volumes:
       - mongodbdata:/data/db
     networks:
@@ -81,11 +155,12 @@ services:
     build:
       context: webserver
       dockerfile: Dockerfile
+    # Rebuilt at every start: the nginx settings of this folder are copied into the image
+    pull_policy: build
     container_name: webserver
     restart: unless-stopped
     environment:
       TOPOLOGRAPH_PORT: ${TOPOLOGRAPH_PORT:-8080}
-      MCP_PORT: ${MCP_PORT:-8000}
     ports:
       - "${TOPOLOGRAPH_PORT:-8080}:${TOPOLOGRAPH_PORT:-8080}"
     volumes:
@@ -100,7 +175,7 @@ services:
       - frontend
 
   flask-create-creds-from-env:
-    image: vadims06/topolograph:2.73.3
+    image: vadims06/topolograph:3.4.0
     environment:
       TOPOLOGRAPH_PORT: 5000
       TOPOLOGRAPH_HOST: flask
@@ -126,6 +201,9 @@ networks:
 
 volumes:
   mongodbdata:
+    driver: local
+  # Installation key and activation code: without it the server is a new installation and needs a new code
+  activation:
     driver: local
   nginxdata:
     driver: local
